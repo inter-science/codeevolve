@@ -20,11 +20,13 @@ import yaml
 import codeevolve.utils.cli_setup as _cli_setup_mod
 from codeevolve.utils.cli_setup import (
     compute_cpu_affinity_sets,
+    config_requires_api_env,
     create_config_copy,
     determine_checkpoint_to_load,
     find_common_checkpoints,
     load_config,
     print_dict_rec,
+    resolve_api_environment,
     setup_island_args,
     validate_environment,
     validate_paths,
@@ -54,6 +56,41 @@ class TestValidateEnvironment:
         monkeypatch.delenv("API_KEY", raising=False)
         with pytest.raises(SystemExit):
             validate_environment()
+
+    def test_cli_only_config_skips_api_env(self, monkeypatch: pytest.MonkeyPatch):
+        """Tests that configs using only CLI/mock providers do not require API env vars."""
+        monkeypatch.delenv("API_BASE", raising=False)
+        monkeypatch.delenv("API_KEY", raising=False)
+        cfg: Dict[str, Any] = {
+            "EXPLORATION_ENSEMBLE": [{"provider": "codex", "model_name": "gpt-5.3-codex"}],
+            "EXPLOITATION_ENSEMBLE": [{"provider": "gemini_cli", "model_name": "gemini-2.5-pro"}],
+            "SAMPLER_AUX_LM": {"model_name": "MOCK"},
+            "EVOLVE_CONFIG": {"use_embedding": False},
+        }
+        assert config_requires_api_env(cfg) is False
+        assert resolve_api_environment(cfg) == (None, None)
+
+    def test_mixed_config_requires_api_env(self, monkeypatch: pytest.MonkeyPatch):
+        """Tests that configs with any OpenAI-compatible model require API env vars."""
+        monkeypatch.delenv("API_BASE", raising=False)
+        monkeypatch.delenv("API_KEY", raising=False)
+        cfg: Dict[str, Any] = {
+            "EXPLORATION_ENSEMBLE": [{"provider": "codex", "model_name": "gpt-5.3-codex"}],
+            "EXPLOITATION_ENSEMBLE": [{"model_name": "gpt-4o"}],
+            "SAMPLER_AUX_LM": {"provider": "codex", "model_name": "gpt-5.3-codex"},
+        }
+        assert config_requires_api_env(cfg) is True
+        with pytest.raises(SystemExit):
+            resolve_api_environment(cfg)
+
+    def test_embedding_config_requires_api_env(self):
+        """Tests that enabling embeddings still requires API env vars."""
+        cfg: Dict[str, Any] = {
+            "EXPLORATION_ENSEMBLE": [{"provider": "codex", "model_name": "gpt-5.3-codex"}],
+            "SAMPLER_AUX_LM": {"provider": "codex", "model_name": "gpt-5.3-codex"},
+            "EVOLVE_CONFIG": {"use_embedding": True},
+        }
+        assert config_requires_api_env(cfg) is True
 
 
 # ---------------------------------------------------------------------------

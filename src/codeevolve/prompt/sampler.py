@@ -11,12 +11,12 @@
 # ===--------------------------------------------------------------------------------------===#
 
 from collections import deque
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 
 from codeevolve.database import Program, ProgramDatabase
+from codeevolve.lm.base import BaseLM
 from codeevolve.lm.openai import (
     MockOpenAILM,
-    OpenAILM,
     _create_lm_from_config,
 )
 from codeevolve.prompt.template import (
@@ -98,8 +98,8 @@ class PromptSampler:
     def __init__(
         self,
         aux_lm_cfg: Dict[str, Any],
-        api_key: str,
-        api_base: str,
+        api_key: Optional[str] = None,
+        api_base: Optional[str] = None,
         evolve_start_marker: str = DEFAULT_EVOLVE_START_MARKER,
         evolve_end_marker: str = DEFAULT_EVOLVE_END_MARKER,
         prompt_start_marker: str = DEFAULT_PROMPT_START_MARKER,
@@ -111,15 +111,15 @@ class PromptSampler:
             aux_lm_cfg: Configuration dictionary for the auxiliary language model.
                        To use a mock model, set model_name to "MOCK" or any
                        name starting with "MOCK".
-            api_key: API key for authentication.
-            api_base: Base URL for the API endpoint.
+            api_key: API key for authentication (only needed for OpenAI-compatible models).
+            api_base: Base URL for the API endpoint (only needed for OpenAI-compatible models).
             evolve_start_marker: Marker indicating the start of an evolve block.
             evolve_end_marker: Marker indicating the end of an evolve block.
             prompt_start_marker: Marker indicating the start of a prompt block.
             prompt_end_marker: Marker indicating the end of a prompt block.
         """
         self.aux_lm_cfg: Dict[str, Any] = aux_lm_cfg
-        self.aux_lm: Union[OpenAILM, MockOpenAILM] = _create_lm_from_config(
+        self.aux_lm: BaseLM = _create_lm_from_config(
             model_cfg=aux_lm_cfg,
             api_key=api_key,
             api_base=api_base,

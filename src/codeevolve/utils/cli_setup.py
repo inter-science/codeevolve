@@ -23,11 +23,74 @@ from codeevolve.utils.constants import (
     ASCII_NAME,
     CHECKPOINT_FILE_FORMAT,
     CHECKPOINT_PATTERN,
+    CLI_PROVIDERS,
+    MOCK_MODEL_PREFIX,
+    PROVIDER_OPENAI,
 )
 
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
+
+
+def _model_requires_api_env(model_cfg: Dict[str, Any]) -> bool:
+    """Returns True if a single model config needs API_BASE/API_KEY."""
+    model_name: str = str(model_cfg.get("model_name") or "")
+    if model_name.upper().startswith(MOCK_MODEL_PREFIX):
+        return False
+    provider: str = (
+        str(model_cfg.get("provider", PROVIDER_OPENAI) or PROVIDER_OPENAI).strip().lower()
+    )
+    return provider not in CLI_PROVIDERS
+
+
+def config_requires_api_env(config: Dict[str, Any]) -> bool:
+    """Determines whether a run configuration requires API_BASE and API_KEY.
+
+    Returns False when every configured model uses a subscription-backed CLI
+    provider (Codex or Gemini CLI) or a mock model, and embeddings are disabled.
+
+    Args:
+        config: Loaded YAML configuration dictionary.
+
+    Returns:
+        True if API_BASE and API_KEY environment variables are required.
+    """
+    evolve_config: Dict[str, Any] = config.get("EVOLVE_CONFIG", {}) or {}
+    if evolve_config.get("use_embedding", False):
+        return True
+
+    model_cfgs: List[Dict[str, Any]] = []
+    for ensemble_key in ("EXPLORATION_ENSEMBLE", "EXPLOITATION_ENSEMBLE", "ENSEMBLE"):
+        entries: Any = config.get(ensemble_key)
+        if isinstance(entries, list):
+            model_cfgs.extend(item for item in entries if isinstance(item, dict))
+
+    aux_cfg: Any = config.get("SAMPLER_AUX_LM")
+    if isinstance(aux_cfg, dict):
+        model_cfgs.append(aux_cfg)
+
+    if not model_cfgs:
+        return True
+
+    return any(_model_requires_api_env(cfg) for cfg in model_cfgs)
+
+
+def resolve_api_environment(config: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+    """Returns (api_base, api_key), requiring them only when the config uses API models.
+
+    Args:
+        config: Loaded YAML configuration dictionary.
+
+    Returns:
+        Tuple of (api_base, api_key), each possibly None for CLI-only or mock runs.
+
+    Raises:
+        SystemExit: If the config requires API credentials and they are not set.
+    """
+    if config_requires_api_env(config):
+        return validate_environment()
+    return os.environ.get("API_BASE"), os.environ.get("API_KEY")
 
 
 def validate_environment() -> Tuple[str, str]:

@@ -275,6 +275,8 @@ export API_BASE=your_api_base_url
 
 > `API_BASE` must point to an **OpenAI-compatible** API base URL (hosted provider, gateway, or local inference server).
 
+**No API key (subscription-backed CLIs):** You can also use a local [Codex CLI](https://developers.openai.com/codex/app-server/) (`provider: codex` / `codex_app_server`, after `codex login`) or [Gemini CLI](https://geminicli.com/) (`provider: gemini` / `gemini_cli`, after signing in via `gemini`) without setting `API_KEY` or `API_BASE`. See `configs/templates/config_codex_cli.yaml` and `configs/templates/config_gemini_cli.yaml` for ready-to-use templates. Both run read-only in an isolated temporary directory and can be mixed with OpenAI-compatible models (API env vars are only required if any model uses `provider: openai` or `use_embedding: true`).
+
 Run CodeEvolve via the command line:
 
 ```bash

@@ -10,7 +10,7 @@
 #
 # ===--------------------------------------------------------------------------------------===#
 
-from typing import Dict
+from typing import Dict, Optional, Tuple
 
 # ---------------------------------------------------------------------------
 # Code Block Markers
@@ -67,11 +67,38 @@ DEFAULT_MAX_LOG_MSG_SIZE: int = 256
 
 
 # ---------------------------------------------------------------------------
-# Mock Model
+# Mock Model & LLM Providers
 # ---------------------------------------------------------------------------
 
 # Prefix for mock model names
 MOCK_MODEL_PREFIX: str = "MOCK"
+
+# Supported LM provider identifiers (configured per model via `provider: ...`)
+PROVIDER_OPENAI: str = "openai"
+CODEX_CLI_PROVIDERS: Tuple[str, ...] = ("codex", "codex_app_server")
+GEMINI_CLI_PROVIDERS: Tuple[str, ...] = ("gemini", "gemini_cli")
+CLI_PROVIDERS: Tuple[str, ...] = CODEX_CLI_PROVIDERS + GEMINI_CLI_PROVIDERS
+
+# Defaults for subscription-backed CLI providers
+DEFAULT_CLI_TIMEOUT_S: int = 300
+DEFAULT_CLI_RETRY_DELAY_S: float = 5.0
+DEFAULT_CODEX_BIN: str = "codex"
+DEFAULT_CODEX_MODEL: Optional[str] = None
+CODEX_CLIENT_INFO: Dict[str, str] = {
+    "name": "codeevolve",
+    "title": "CodeEvolve",
+    "version": "1.0.0",
+}
+VALID_CODEX_REASONING_EFFORTS: Tuple[str, ...] = (
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+)
+DEFAULT_GEMINI_BIN: str = "gemini"
+DEFAULT_GEMINI_APPROVAL_MODE: str = "plan"
 
 
 # ---------------------------------------------------------------------------
