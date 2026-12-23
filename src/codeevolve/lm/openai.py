@@ -16,7 +16,7 @@ import random
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import uuid4
 
 import httpx
@@ -24,10 +24,14 @@ import openai
 from openai import AsyncOpenAI
 
 from codeevolve.lm.base import BaseEmbedding, BaseEnsemble, BaseLM
+from codeevolve.lm.cli_backends import CodexAppServerLM, GeminiCLILM
 from codeevolve.utils.constants import (
+    CODEX_CLI_PROVIDERS,
     DEFAULT_EVOLVE_END_MARKER,
     DEFAULT_EVOLVE_START_MARKER,
+    GEMINI_CLI_PROVIDERS,
     MOCK_MODEL_PREFIX,
+    PROVIDER_OPENAI,
 )
 from codeevolve.utils.parsing import find_evolve_block_spans
 
@@ -347,27 +351,33 @@ class MockOpenAILM(BaseLM):
 
 def _create_lm_from_config(
     model_cfg: Dict[str, Any],
-    api_key: str,
-    api_base: str,
+    api_key: Optional[str] = None,
+    api_base: Optional[str] = None,
     mock_start_marker: str = DEFAULT_EVOLVE_START_MARKER,
     mock_end_marker: str = DEFAULT_EVOLVE_END_MARKER,
-) -> Union[OpenAILM, MockOpenAILM]:
+) -> BaseLM:
     """Creates an LM instance based on the model configuration.
 
     If the model_name starts with "MOCK", creates a MockOpenAILM instance.
-    Otherwise, creates a regular OpenAILM instance.
+    Otherwise, dispatches based on ``provider`` (defaults to ``"openai"``):
+    - ``"openai"``: :class:`OpenAILM` (OpenAI-compatible HTTP API)
+    - ``"codex"`` / ``"codex_app_server"``: :class:`CodexAppServerLM` (ChatGPT subscription CLI)
+    - ``"gemini"`` / ``"gemini_cli"``: :class:`GeminiCLILM` (Google account OAuth CLI)
 
     Args:
         model_cfg: Configuration dictionary for the model.
-        api_key: API key for authentication (used only for real models).
-        api_base: Base URL for the API endpoint (used only for real models).
+        api_key: API key for authentication (used only for OpenAI-compatible models).
+        api_base: Base URL for the API endpoint (used only for OpenAI-compatible models).
         mock_start_marker: Start marker for mock model evolve blocks.
         mock_end_marker: End marker for mock model evolve blocks.
 
     Returns:
-        Either an OpenAILM or MockOpenAILM instance based on the model name.
+        A :class:`BaseLM` instance matching the configured provider.
+
+    Raises:
+        ValueError: If an unsupported ``provider`` value is specified.
     """
-    model_name: str = model_cfg.get("model_name", "")
+    model_name: str = model_cfg.get("model_name", "") or ""
     is_mock_model: bool = model_name.upper().startswith(MOCK_MODEL_PREFIX)
     if is_mock_model:
         mock_cfg: Dict[str, Any] = {
@@ -378,14 +388,26 @@ def _create_lm_from_config(
             "end_marker": mock_end_marker,
         }
         return MockOpenAILM(**mock_cfg)
-    else:
-        return OpenAILM(**model_cfg, api_key=api_key, api_base=api_base)
+
+    lm_cfg: Dict[str, Any] = dict(model_cfg)
+    provider: str = str(lm_cfg.pop("provider", PROVIDER_OPENAI) or PROVIDER_OPENAI).strip().lower()
+
+    if provider in CODEX_CLI_PROVIDERS:
+        return CodexAppServerLM(**lm_cfg)
+    if provider in GEMINI_CLI_PROVIDERS:
+        return GeminiCLILM(**lm_cfg)
+    if provider == PROVIDER_OPENAI:
+        return OpenAILM(**lm_cfg, api_key=api_key, api_base=api_base)
+
+    supported: str = ", ".join((PROVIDER_OPENAI,) + CODEX_CLI_PROVIDERS + GEMINI_CLI_PROVIDERS)
+    raise ValueError(f"Unsupported LM provider {provider!r}. Expected one of: {supported}.")
 
 
 class OpenAIEnsemble(BaseEnsemble):
     """An ensemble of language models for weighted random selection.
 
-    This class manages multiple OpenAI language models and selects one randomly
+    This class manages multiple language models (OpenAI-compatible APIs,
+    subscription-backed CLI backends, or mocks) and selects one randomly
     based on their configured weights for each generation request.
 
     Supports mock models for debugging: set model_name to "MOCK" (or any name
@@ -396,8 +418,8 @@ class OpenAIEnsemble(BaseEnsemble):
     def __init__(
         self,
         models_cfg: List[Dict[str, Any]],
-        api_key: str,
-        api_base: str,
+        api_key: Optional[str] = None,
+        api_base: Optional[str] = None,
         seed: Optional[int] = None,
         logger: Optional[logging.Logger] = None,
         start_marker: str = DEFAULT_EVOLVE_START_MARKER,
@@ -409,8 +431,8 @@ class OpenAIEnsemble(BaseEnsemble):
             models_cfg: List of configuration dictionaries for each model.
                        To use a mock model, set model_name to "MOCK" or any
                        name starting with "MOCK".
-            api_key: API key for authentication.
-            api_base: Base URL for the API endpoint.
+            api_key: API key for authentication (only needed for OpenAI-compatible models).
+            api_base: Base URL for the API endpoint (only needed for OpenAI-compatible models).
             seed: Random seed for reproducible model selection.
             logger: Logger instance for logging operations.
             start_marker: Start marker for mock model evolve blocks.
@@ -418,7 +440,7 @@ class OpenAIEnsemble(BaseEnsemble):
         """
 
         self.models_cfg: List[Dict[str, Any]] = models_cfg
-        self.models: List[Union[OpenAILM, MockOpenAILM]] = [
+        self.models: List[BaseLM] = [
             _create_lm_from_config(
                 model_cfg,
                 api_key=api_key,

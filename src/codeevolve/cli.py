@@ -36,8 +36,8 @@ from codeevolve.utils.cli_setup import (
     create_config_copy,
     display_run_data,
     load_config,
+    resolve_api_environment,
     setup_island_args,
-    validate_environment,
     validate_paths,
 )
 from codeevolve.utils.lock import DirectoryLock, check_directory_lock
@@ -116,12 +116,6 @@ def main() -> int:
     args["cfg_path"] = Path(args["cfg_path"]) if args["cfg_path"] else None
     args["out_dir"] = Path(args["out_dir"])
 
-    api_base: str
-    api_key: str
-    api_base, api_key = validate_environment()
-    args["api_base"] = api_base
-    args["api_key"] = api_key
-
     loading_checkpoint: bool = args["load_ckpt"] != 0
     validate_paths(args["inpt_dir"], args["cfg_path"], loading_checkpoint)
 
@@ -137,6 +131,12 @@ def main() -> int:
         config, cfg_copy_path = load_config(args)
     else:
         config, cfg_copy_path = create_config_copy(args)
+
+    api_base: Optional[str]
+    api_key: Optional[str]
+    api_base, api_key = resolve_api_environment(config)
+    args["api_base"] = api_base
+    args["api_key"] = api_key
 
     evolve_config: Dict[str, Any] = config["EVOLVE_CONFIG"]
     budget_config: Dict[str, Any] = config.get("BUDGET_CONFIG", {})
